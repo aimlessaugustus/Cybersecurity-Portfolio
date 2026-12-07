@@ -12,6 +12,7 @@ Modes:
     1 = Practice Mode    (25 questions or 6 minutes, feedback after each)
     2 = Exam Mode        (25 questions or 6 minutes, feedback at the end)
     3 = Continuous Mode  (untimed, endless questions, Q to finish)
+    4 = Warm-up Mode     (10 untimed questions with feedback and pace check)
 """
 
 import csv
@@ -31,7 +32,9 @@ from datetime import datetime
 TEST_DURATION_SECONDS = 360          # Hard limit for the whole assessment
 MAX_QUESTIONS = 25                   # Scoring always assumes 25 questions
 VALID_ANSWERS = {"".join(p) for p in itertools.permutations("ABC")}
-QUIT_KEY = "Q"                       # Ends Continuous Mode
+WARMUP_QUESTIONS = 10                # Length of the warm-up
+TARGET_PACE = TEST_DURATION_SECONDS / MAX_QUESTIONS   # 14.4 seconds each
+QUIT_KEY = "Q"                       # Ends an untimed session early
 RECENT_WINDOW = 10                   # Questions in the "recent average"
 
 # Chance that a question is built around single-decimal-place values.
@@ -223,8 +226,7 @@ class QuestionGenerator:
     """Creates realistic questions with close but never equal values."""
 
     SHAPES = ["literal", "add", "sub", "mul", "div", "square"]
-    # squares are chosen deliberately below
-    SHAPE_WEIGHTS = [2, 3, 3, 3, 2, 0]
+    SHAPE_WEIGHTS = [2, 3, 3, 3, 2, 0]   # squares are chosen deliberately below
 
     def __init__(self):
         self.builder = ExpressionBuilder()
@@ -293,8 +295,7 @@ class QuestionGenerator:
                 continue
             exprs, literals = [], 0
             for v in values:
-                expr = self._build_for(
-                    v, decimal_q, allow_literal=literals < 1)
+                expr = self._build_for(v, decimal_q, allow_literal=literals < 1)
                 if expr is None:
                     break
                 # A bare number (not a square) counts as a literal; allow one
@@ -377,9 +378,12 @@ class Scorecard:
 
     def __init__(self):
         self.results = []   # list of (is_correct, seconds)
+        self.mistakes = []  # list of (number, question, answer, seconds)
 
-    def record(self, is_correct, seconds):
+    def record(self, is_correct, seconds, number=None, question=None, answer=None):
         self.results.append((is_correct, seconds))
+        if not is_correct and question is not None:
+            self.mistakes.append((number, question, answer, seconds))
 
     @property
     def correct(self):
@@ -405,6 +409,10 @@ class Scorecard:
     def answered_accuracy(self):
         """Accuracy of answered questions only (used in Continuous Mode)."""
         return self.correct / self.answered * 100 if self.answered else 0.0
+
+    def within_pace(self, target=TARGET_PACE):
+        """Number of answers given within the target pace."""
+        return sum(1 for _, t in self.results if t <= target)
 
     def recent_average(self, window=RECENT_WINDOW):
         """Average time of the last few answers, or None if no answers."""
@@ -442,10 +450,10 @@ class Report:
             "Fastest Response Time": self._round(fastest),
             "Slowest Response Time": self._round(slowest),
             "Questions Per Minute": round(scorecard.answered / minutes, 2)
-            if minutes > 0 else 0.0,
+                                    if minutes > 0 else 0.0,
         }
         if continuous:
-            # No 25-question cap here, so score against answered questions.
+            # Untimed modes: score against answered questions, not 25.
             self.stats.update({
                 "Unanswered Questions": None,
                 "Score Out Of 25": None,
@@ -454,6 +462,7 @@ class Report:
             self.stats["Session Length (s)"] = round(elapsed_seconds, 1)
             self.stats[f"Last {RECENT_WINDOW} Average Time"] = \
                 self._round(scorecard.recent_average())
+            self.stats["Within Target Pace"] = scorecard.within_pace()
 
     @staticmethod
     def _round(value):
@@ -484,15 +493,11 @@ class Report:
         print()
         print(f"Assessment Accuracy: {s['Assessment Accuracy']:.1f}%")
         print()
-        print(
-            f"Average Response Time: {self._secs(s['Average Response Time'])}")
-        print(
-            f"Fastest Response Time: {self._secs(s['Fastest Response Time'])}")
-        print(
-            f"Slowest Response Time: {self._secs(s['Slowest Response Time'])}")
+        print(f"Average Response Time: {self._secs(s['Average Response Time'])}")
+        print(f"Fastest Response Time: {self._secs(s['Fastest Response Time'])}")
+        print(f"Slowest Response Time: {self._secs(s['Slowest Response Time'])}")
         print()
-        print(
-            f"Questions Answered Per Minute: {s['Questions Per Minute']:.2f}")
+        print(f"Questions Answered Per Minute: {s['Questions Per Minute']:.2f}")
         print()
         print(self.LINE)
 
@@ -501,7 +506,7 @@ class Report:
         mins, secs = divmod(int(s["Session Length (s)"]), 60)
         print()
         print(self.LINE)
-        print("CONTINUOUS PRACTICE COMPLETE")
+        print(f"{s['Mode'].upper()} COMPLETE")
         print(self.LINE)
         print()
         print(f"Session Length: {mins}:{secs:02d}")
@@ -511,19 +516,17 @@ class Report:
         print(f"Incorrect Answers: {s['Incorrect Answers']}")
         print(f"Accuracy (of answered): {s['Assessment Accuracy']:.1f}%")
         print()
-        print(
-            f"Average Response Time: {self._secs(s['Average Response Time'])}")
+        print(f"Average Response Time: {self._secs(s['Average Response Time'])}")
         print(f"Last {RECENT_WINDOW} Average Time: "
               f"{self._secs(s[f'Last {RECENT_WINDOW} Average Time'])}")
-        print(
-            f"Fastest Response Time: {self._secs(s['Fastest Response Time'])}")
-        print(
-            f"Slowest Response Time: {self._secs(s['Slowest Response Time'])}")
+        print(f"Fastest Response Time: {self._secs(s['Fastest Response Time'])}")
+        print(f"Slowest Response Time: {self._secs(s['Slowest Response Time'])}")
         print()
-        print(
-            f"Questions Answered Per Minute: {s['Questions Per Minute']:.2f}")
-        print(f"Exam pace target: 25 questions in 6 minutes = "
-              f"{TEST_DURATION_SECONDS / MAX_QUESTIONS:.1f} seconds each")
+        print(f"Questions Answered Per Minute: {s['Questions Per Minute']:.2f}")
+        print(f"Exam pace target: {MAX_QUESTIONS} questions in "
+              f"{TEST_DURATION_SECONDS // 60} minutes = {TARGET_PACE:.1f} seconds each")
+        print(f"Answers within target pace: {s['Within Target Pace']} / "
+              f"{s['Questions Answered']}")
         print()
         print(self.LINE)
 
@@ -545,9 +548,12 @@ class Report:
 # ---------------------------------------------------------------------------
 
 class AssessmentSession:
-    """Runs one session in Practice, Exam or Continuous mode."""
+    """Runs one session in Practice, Exam, Continuous or Warm-up mode."""
 
-    MODES = {"1": "Practice", "2": "Exam", "3": "Continuous"}
+    MODES = {"1": "Practice", "2": "Exam", "3": "Continuous", "4": "Warm-up"}
+    # Question cap per mode (None means unlimited).
+    LIMITS = {"Practice": MAX_QUESTIONS, "Exam": MAX_QUESTIONS,
+              "Continuous": None, "Warm-up": WARMUP_QUESTIONS}
 
     def __init__(self, reader=None, generator=None, duration=None):
         self.reader = reader or TimedInput()
@@ -560,6 +566,15 @@ class AssessmentSession:
     def continuous(self):
         return self.mode == "Continuous"
 
+    @property
+    def untimed(self):
+        """Continuous and Warm-up have no overall time limit."""
+        return self.mode in ("Continuous", "Warm-up")
+
+    @property
+    def question_limit(self):
+        return self.LIMITS.get(self.mode)
+
     def choose_mode(self):
         print("=" * 50)
         print("MINDGAGE EQUATION SORTING PRACTICE")
@@ -570,46 +585,48 @@ class AssessmentSession:
         print(f"1 = Practice Mode ({MAX_QUESTIONS} questions)")
         print(f"2 = Exam Mode ({MAX_QUESTIONS} questions)")
         print("3 = Continuous Practice (untimed, enter Q to finish)")
+        print(f"4 = Warm-up ({WARMUP_QUESTIONS} untimed questions with pace check)")
         while True:
-            choice = self.reader.read("\nSelect mode (1, 2 or 3): ").strip()
+            choice = self.reader.read("\nSelect mode (1, 2, 3 or 4): ").strip()
             if choice in self.MODES:
                 self.mode = self.MODES[choice]
                 return
-            print("Please enter 1, 2 or 3.")
+            print("Please enter 1, 2, 3 or 4.")
 
     def _ask(self, number, question):
         """Show a question and return (answer, seconds).
 
-        Returns None on time-out, or QUIT_KEY if Q is entered in
-        Continuous Mode.
+        Returns None on time-out, or QUIT_KEY if Q is entered in an
+        untimed mode.
         """
         print("\n" + "-" * 50)
-        if self.continuous:
-            print(f"Question {number}    (enter {QUIT_KEY} to finish)")
+        heading = f"Question {number}"
+        if self.question_limit:
+            heading += f" of {self.question_limit}"
+        if self.untimed:
+            print(f"{heading}    (enter {QUIT_KEY} to finish)")
         else:
             left = int(self.timer.remaining())
-            print(f"Question {number} of {MAX_QUESTIONS}    "
-                  f"Time left: {left // 60}:{left % 60:02d}")
+            print(f"{heading}    Time left: {left // 60}:{left % 60:02d}")
         print("-" * 50)
         for label, expr in question.expressions.items():
             print(f"  {label} = {expr.text}")
         shown_at = time.monotonic()
         prompt = "\nYour ranking (largest to smallest): "
         while True:
-            if self.continuous:
+            if self.untimed:
                 line = self.reader.read(prompt)          # no time limit
             else:
                 line = self.reader.read(prompt, timeout=self.timer.remaining())
                 if line is None or self.timer.expired():
                     return None
             answer = line.replace(" ", "").upper()
-            if self.continuous and answer == QUIT_KEY:
+            if self.untimed and answer == QUIT_KEY:
                 return QUIT_KEY
             if answer in VALID_ANSWERS:
                 return answer, time.monotonic() - shown_at
-            extra = f", or {QUIT_KEY} to finish" if self.continuous else ""
-            print(
-                f"Invalid. Enter one of: ABC, ACB, BAC, BCA, CAB, CBA{extra}.")
+            extra = f", or {QUIT_KEY} to finish" if self.untimed else ""
+            print(f"Invalid. Enter one of: ABC, ACB, BAC, BCA, CAB, CBA{extra}.")
             prompt = "Your ranking: "
 
     def _running_stats(self):
@@ -619,6 +636,14 @@ class AssessmentSession:
         print(f"\nRunning: {card.correct}/{card.answered} correct | "
               f"Average {avg:.2f}s | Last {RECENT_WINDOW} {card.recent_average():.2f}s"
               f" | Best {fastest:.2f}s")
+
+    @staticmethod
+    def _pace_check(seconds):
+        """Warm-up: compare this answer's time with the exam pace."""
+        diff = seconds - TARGET_PACE
+        verdict = (f"on pace ({-diff:.1f}s to spare)" if diff <= 0
+                   else f"{diff:.1f}s slower than exam pace")
+        print(f"Pace: {seconds:.1f}s vs {TARGET_PACE:.1f}s target, {verdict}")
 
     @staticmethod
     def _feedback(question, answer, seconds):
@@ -637,9 +662,30 @@ class AssessmentSession:
             print("\nCorrect Order:\n" + " > ".join(question.correct_answer))
         print(f"\nTime Taken:\n{seconds:.2f} seconds")
 
+    def _review_mistakes(self):
+        """List every incorrectly answered question at the end of a test."""
+        mistakes = self.scorecard.mistakes
+        print()
+        print("INCORRECT ANSWERS REVIEW")
+        print("=" * 50)
+        if not self.scorecard.answered:
+            print("\nNo questions were answered.")
+        elif not mistakes:
+            print("\nNo incorrect answers. Well done!")
+        for number, question, answer, seconds in mistakes:
+            print(f"\nQuestion {number}")
+            # Show each expression next to its true value.
+            width = max(len(e.text) for e in question.expressions.values())
+            for label, expr in question.expressions.items():
+                print(f"  {label} = {expr.text:<{width}}   = {format_tenths(expr.value)}")
+            print(f"  Your Answer: {answer}    Correct Answer: "
+                  f"{question.correct_answer}    Time: {seconds:.2f}s")
+        print()
+        print("=" * 50)
+
     def run(self):
         self.choose_mode()
-        if self.continuous:
+        if self.untimed:
             # Untimed: give the timer an effectively unlimited duration so it
             # still measures the session length for the report.
             self.timer = AssessmentTimer(float("inf"))
@@ -648,10 +694,12 @@ class AssessmentSession:
         ending = "\n\nTime is up! The assessment has ended."
         try:
             while not self.timer.expired():
-                # Timed modes match the real test: at most 25 questions.
-                if not self.continuous and number >= MAX_QUESTIONS:
-                    ending = (f"\n\nAll {MAX_QUESTIONS} questions completed. "
-                              "The assessment has ended.")
+                # Stop at the mode's question cap (25 in timed modes).
+                limit = self.question_limit
+                if limit and number >= limit:
+                    ending = f"\n\nAll {limit} questions completed."
+                    if not self.untimed:
+                        ending += " The assessment has ended."
                     break
                 number += 1
                 question = self.generator.generate()
@@ -659,21 +707,25 @@ class AssessmentSession:
                 if result is None:
                     break
                 if result == QUIT_KEY:
-                    ending = "\n\nContinuous practice finished."
+                    ending = f"\n\n{self.mode} finished."
                     break
                 answer, seconds = result
-                self.scorecard.record(
-                    answer == question.correct_answer, seconds)
-                if self.mode in ("Practice", "Continuous"):
+                self.scorecard.record(answer == question.correct_answer, seconds,
+                                      number, question, answer)
+                if self.mode != "Exam":
                     self._feedback(question, answer, seconds)
+                if self.mode == "Warm-up":
+                    self._pace_check(seconds)
                 if self.continuous:
                     self._running_stats()
         except (EOFError, KeyboardInterrupt):
             ending = "\n\nSession ended early."
         print(ending)
         report = Report(self.mode, self.scorecard, self.timer.elapsed(),
-                        continuous=self.continuous)
+                        continuous=self.untimed)
         report.display()
+        if not self.continuous:
+            self._review_mistakes()
         try:
             path = report.save_csv()
             print(f"Results saved to {path}")
