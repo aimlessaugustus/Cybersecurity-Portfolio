@@ -33,3 +33,33 @@ A reader must be able to tell whether the information that they need is containe
 - Tables can be used to display content with more than one feature, such as hostname and IP address.
 - If detailed information about data is shared, the details should be added for all data. For instance, if a SHA 256 hash of an executable is added to the report, alongside the file name, creation date and path information, then the same should be used for other files used by the attacker.
 - Bulleted or numbered lists can be included when paragraphs don't need or want to be written.
+
+## Report Templates
+
+These are elements that should be included within a report template.
+
+### Table of Contents
+
+Specifies the content of the report. This can be used to quickly find a particular part of a report.
+
+### Incident Background
+
+This section explains who an incident is detected, what is detected first, and what actions are taken. Time information should also be shared while describing events. It doesn't need to be too long - ideally a few paragraphs.
+
+### Findings
+
+This is the section where findings detected during the investigation are explained.
+
+### Recommendations
+
+Long and short term recommendations are made here. This section is important for people who aren't subject experts.
+
+### Timeline
+
+This is the section where events are sorted by time. Focus only on the important parts of the event. Quickly convey how and what time the event occurred in general.
+
+Time formats used during this section should be fixed.
+
+### Appendices
+
+Used for long listings, such as when a list is more than one page and could affect readability. This could be the IP list that an attacker is port scanning.
