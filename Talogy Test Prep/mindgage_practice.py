@@ -15,6 +15,9 @@ Modes:
     4 = Warm-up Mode     (10 untimed questions with feedback and pace check)
 """
 
+# To Do:
+# - Reverse the order so that they must be ranked from smallest to largest (or allow both).
+
 import csv
 import itertools
 import os
@@ -226,7 +229,8 @@ class QuestionGenerator:
     """Creates realistic questions with close but never equal values."""
 
     SHAPES = ["literal", "add", "sub", "mul", "div", "square"]
-    SHAPE_WEIGHTS = [2, 3, 3, 3, 2, 0]   # squares are chosen deliberately below
+    # squares are chosen deliberately below
+    SHAPE_WEIGHTS = [2, 3, 3, 3, 2, 0]
 
     def __init__(self):
         self.builder = ExpressionBuilder()
@@ -295,7 +299,8 @@ class QuestionGenerator:
                 continue
             exprs, literals = [], 0
             for v in values:
-                expr = self._build_for(v, decimal_q, allow_literal=literals < 1)
+                expr = self._build_for(
+                    v, decimal_q, allow_literal=literals < 1)
                 if expr is None:
                     break
                 # A bare number (not a square) counts as a literal; allow one
@@ -450,7 +455,7 @@ class Report:
             "Fastest Response Time": self._round(fastest),
             "Slowest Response Time": self._round(slowest),
             "Questions Per Minute": round(scorecard.answered / minutes, 2)
-                                    if minutes > 0 else 0.0,
+            if minutes > 0 else 0.0,
         }
         if continuous:
             # Untimed modes: score against answered questions, not 25.
@@ -493,11 +498,15 @@ class Report:
         print()
         print(f"Assessment Accuracy: {s['Assessment Accuracy']:.1f}%")
         print()
-        print(f"Average Response Time: {self._secs(s['Average Response Time'])}")
-        print(f"Fastest Response Time: {self._secs(s['Fastest Response Time'])}")
-        print(f"Slowest Response Time: {self._secs(s['Slowest Response Time'])}")
+        print(
+            f"Average Response Time: {self._secs(s['Average Response Time'])}")
+        print(
+            f"Fastest Response Time: {self._secs(s['Fastest Response Time'])}")
+        print(
+            f"Slowest Response Time: {self._secs(s['Slowest Response Time'])}")
         print()
-        print(f"Questions Answered Per Minute: {s['Questions Per Minute']:.2f}")
+        print(
+            f"Questions Answered Per Minute: {s['Questions Per Minute']:.2f}")
         print()
         print(self.LINE)
 
@@ -516,13 +525,17 @@ class Report:
         print(f"Incorrect Answers: {s['Incorrect Answers']}")
         print(f"Accuracy (of answered): {s['Assessment Accuracy']:.1f}%")
         print()
-        print(f"Average Response Time: {self._secs(s['Average Response Time'])}")
+        print(
+            f"Average Response Time: {self._secs(s['Average Response Time'])}")
         print(f"Last {RECENT_WINDOW} Average Time: "
               f"{self._secs(s[f'Last {RECENT_WINDOW} Average Time'])}")
-        print(f"Fastest Response Time: {self._secs(s['Fastest Response Time'])}")
-        print(f"Slowest Response Time: {self._secs(s['Slowest Response Time'])}")
+        print(
+            f"Fastest Response Time: {self._secs(s['Fastest Response Time'])}")
+        print(
+            f"Slowest Response Time: {self._secs(s['Slowest Response Time'])}")
         print()
-        print(f"Questions Answered Per Minute: {s['Questions Per Minute']:.2f}")
+        print(
+            f"Questions Answered Per Minute: {s['Questions Per Minute']:.2f}")
         print(f"Exam pace target: {MAX_QUESTIONS} questions in "
               f"{TEST_DURATION_SECONDS // 60} minutes = {TARGET_PACE:.1f} seconds each")
         print(f"Answers within target pace: {s['Within Target Pace']} / "
@@ -585,7 +598,8 @@ class AssessmentSession:
         print(f"1 = Practice Mode ({MAX_QUESTIONS} questions)")
         print(f"2 = Exam Mode ({MAX_QUESTIONS} questions)")
         print("3 = Continuous Practice (untimed, enter Q to finish)")
-        print(f"4 = Warm-up ({WARMUP_QUESTIONS} untimed questions with pace check)")
+        print(
+            f"4 = Warm-up ({WARMUP_QUESTIONS} untimed questions with pace check)")
         while True:
             choice = self.reader.read("\nSelect mode (1, 2, 3 or 4): ").strip()
             if choice in self.MODES:
@@ -626,7 +640,8 @@ class AssessmentSession:
             if answer in VALID_ANSWERS:
                 return answer, time.monotonic() - shown_at
             extra = f", or {QUIT_KEY} to finish" if self.untimed else ""
-            print(f"Invalid. Enter one of: ABC, ACB, BAC, BCA, CAB, CBA{extra}.")
+            print(
+                f"Invalid. Enter one of: ABC, ACB, BAC, BCA, CAB, CBA{extra}.")
             prompt = "Your ranking: "
 
     def _running_stats(self):
@@ -677,7 +692,8 @@ class AssessmentSession:
             # Show each expression next to its true value.
             width = max(len(e.text) for e in question.expressions.values())
             for label, expr in question.expressions.items():
-                print(f"  {label} = {expr.text:<{width}}   = {format_tenths(expr.value)}")
+                print(
+                    f"  {label} = {expr.text:<{width}}   = {format_tenths(expr.value)}")
             print(f"  Your Answer: {answer}    Correct Answer: "
                   f"{question.correct_answer}    Time: {seconds:.2f}s")
         print()
