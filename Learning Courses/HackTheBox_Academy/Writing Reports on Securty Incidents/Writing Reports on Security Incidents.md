@@ -9,3 +9,10 @@ There are three things to consider when writing a technical report:
 - Intelligibility: The sentences used should be understandable by the reader. There shouldn't be complex, inverted sentences.
 
 ## Reporting Standards
+
+A reader must be able to tell whether the information that they need is contained in a report or not.
+
+- An executive summary section should be included in the report to write a summary of the incident without mentioning cyber security techniques.
+- The report should proceed according to a certain timeline. It should be stated step by step, including what the attackers and SOC team did on each day.
+- The report should be written such that the technical details can be repeated. This will help analysts reading the report respond to future incidents of a similar nature.
+- The subject of the report content should be fixed, and redundant details should be excluded to keep things understandable.
